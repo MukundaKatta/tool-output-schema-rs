@@ -1,0 +1,13 @@
+[package]
+name = "tool-output-schema"
+version = "0.1.0"
+edition = "2021"
+description = "Validate and enforce JSON schema on LLM tool outputs"
+license = "MIT"
+repository = "https://github.com/MukundaKatta/tool-output-schema-rs"
+keywords = ["llm", "tools", "schema", "validation", "agent"]
+categories = ["development-tools"]
+exclude = ["target/*", ".github/*", "*.log"]
+
+[dependencies]
+serde_json = "1"
