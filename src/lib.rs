@@ -31,16 +31,16 @@ pub enum FieldType {
 
 impl FieldType {
     fn matches(&self, v: &Value) -> bool {
-        match (self, v) {
-            (FieldType::String, Value::String(_)) => true,
-            (FieldType::Number, Value::Number(_)) => true,
-            (FieldType::Boolean, Value::Bool(_)) => true,
-            (FieldType::Array, Value::Array(_)) => true,
-            (FieldType::Object, Value::Object(_)) => true,
-            (FieldType::Null, Value::Null) => true,
-            (FieldType::Any, _) => true,
-            _ => false,
-        }
+        matches!(
+            (self, v),
+            (FieldType::String, Value::String(_))
+                | (FieldType::Number, Value::Number(_))
+                | (FieldType::Boolean, Value::Bool(_))
+                | (FieldType::Array, Value::Array(_))
+                | (FieldType::Object, Value::Object(_))
+                | (FieldType::Null, Value::Null)
+                | (FieldType::Any, _)
+        )
     }
 
     fn name(&self) -> &str {
@@ -57,32 +57,51 @@ impl FieldType {
 }
 
 /// A field specification in the schema.
+///
+/// Describes the expected [`FieldType`] of a value, whether the field is
+/// required to be present, and an optional human-readable description.
 #[derive(Debug, Clone)]
 pub struct FieldSpec {
+    /// The type the value at this field must have.
     pub field_type: FieldType,
+    /// Whether the field must be present in the validated object.
     pub required: bool,
+    /// Optional human-readable description of the field.
     pub description: Option<String>,
 }
 
 impl FieldSpec {
+    /// Create a required field spec of the given type.
     pub fn required(t: FieldType) -> Self {
-        Self { field_type: t, required: true, description: None }
+        Self {
+            field_type: t,
+            required: true,
+            description: None,
+        }
     }
 
+    /// Create an optional field spec of the given type.
     pub fn optional(t: FieldType) -> Self {
-        Self { field_type: t, required: false, description: None }
+        Self {
+            field_type: t,
+            required: false,
+            description: None,
+        }
     }
 
+    /// Attach a human-readable description to this field spec.
     pub fn with_description(mut self, desc: &str) -> Self {
         self.description = Some(desc.to_string());
         self
     }
 }
 
-/// A validation violation.
+/// A single validation violation, describing one field that failed a check.
 #[derive(Debug, Clone)]
 pub struct Violation {
+    /// The name of the offending field, or `$` for the top-level value.
     pub field: String,
+    /// Human-readable description of why the field is invalid.
     pub message: String,
 }
 
@@ -92,9 +111,10 @@ impl fmt::Display for Violation {
     }
 }
 
-/// Returned when validation fails.
+/// Error returned when validation fails, carrying every [`Violation`] found.
 #[derive(Debug)]
 pub struct ValidationFailed {
+    /// All violations detected during validation, in no particular order.
     pub violations: Vec<Violation>,
 }
 
@@ -108,6 +128,11 @@ impl fmt::Display for ValidationFailed {
 impl std::error::Error for ValidationFailed {}
 
 /// Validates a JSON object against a set of field specs.
+///
+/// Build a validator by registering fields with [`require`](Self::require),
+/// [`allow`](Self::allow), or [`add`](Self::add), then call
+/// [`validate`](Self::validate) (or [`is_valid`](Self::is_valid)) on a
+/// [`serde_json::Value`].
 #[derive(Debug, Default)]
 pub struct SchemaValidator {
     fields: HashMap<String, FieldSpec>,
@@ -116,10 +141,14 @@ pub struct SchemaValidator {
 }
 
 impl SchemaValidator {
+    /// Create an empty, non-strict validator with no fields registered.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Enable strict mode: fields present in the value but absent from the
+    /// schema are reported as violations. Consumes and returns `self` so it
+    /// can be chained, e.g. `SchemaValidator::new().strict()`.
     pub fn strict(mut self) -> Self {
         self.strict = true;
         self
@@ -146,7 +175,10 @@ impl SchemaValidator {
             Some(o) => o,
             None => {
                 return Err(ValidationFailed {
-                    violations: vec![Violation { field: "$".to_string(), message: "expected an object".to_string() }],
+                    violations: vec![Violation {
+                        field: "$".to_string(),
+                        message: "expected an object".to_string(),
+                    }],
                 });
             }
         };
@@ -157,12 +189,19 @@ impl SchemaValidator {
         for (name, spec) in &self.fields {
             match obj.get(name) {
                 None if spec.required => {
-                    violations.push(Violation { field: name.clone(), message: "required field missing".to_string() });
+                    violations.push(Violation {
+                        field: name.clone(),
+                        message: "required field missing".to_string(),
+                    });
                 }
                 Some(v) if !spec.field_type.matches(v) => {
                     violations.push(Violation {
                         field: name.clone(),
-                        message: format!("expected {} got {}", spec.field_type.name(), value_type_name(v)),
+                        message: format!(
+                            "expected {} got {}",
+                            spec.field_type.name(),
+                            value_type_name(v)
+                        ),
                     });
                 }
                 _ => {}
@@ -173,12 +212,19 @@ impl SchemaValidator {
         if self.strict {
             for key in obj.keys() {
                 if !self.fields.contains_key(key) {
-                    violations.push(Violation { field: key.clone(), message: "unexpected field".to_string() });
+                    violations.push(Violation {
+                        field: key.clone(),
+                        message: "unexpected field".to_string(),
+                    });
                 }
             }
         }
 
-        if violations.is_empty() { Ok(()) } else { Err(ValidationFailed { violations }) }
+        if violations.is_empty() {
+            Ok(())
+        } else {
+            Err(ValidationFailed { violations })
+        }
     }
 
     /// True if value is valid.
@@ -299,14 +345,20 @@ mod tests {
 
     #[test]
     fn violation_display() {
-        let viol = Violation { field: "name".to_string(), message: "missing".to_string() };
+        let viol = Violation {
+            field: "name".to_string(),
+            message: "missing".to_string(),
+        };
         assert!(viol.to_string().contains("name"));
     }
 
     #[test]
     fn error_display() {
         let e = ValidationFailed {
-            violations: vec![Violation { field: "x".to_string(), message: "bad".to_string() }],
+            violations: vec![Violation {
+                field: "x".to_string(),
+                message: "bad".to_string(),
+            }],
         };
         assert!(e.to_string().contains("validation failed"));
     }
@@ -322,7 +374,10 @@ mod tests {
     #[test]
     fn add_spec_with_description() {
         let mut v = SchemaValidator::new();
-        v.add("note", FieldSpec::optional(FieldType::String).with_description("a note"));
+        v.add(
+            "note",
+            FieldSpec::optional(FieldType::String).with_description("a note"),
+        );
         assert!(v.validate(&json!({})).is_ok());
     }
 }

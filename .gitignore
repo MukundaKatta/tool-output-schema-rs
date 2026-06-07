@@ -1,1 +1,4 @@
 /target
+
+# Library crate: lockfile is not committed
+Cargo.lock
